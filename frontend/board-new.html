@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Создание доски</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header id="nav" class="nav"></header>
+<main class="narrow">
+  <div class="page-head"><div><h1>Создание доски</h1><p class="muted">Вы станете владельцем и сможете выдавать доступ другим пользователям.</p></div></div>
+  <div id="msg"></div>
+  <form id="f" class="form">
+    <label for="title">Название</label>
+    <input id="title" maxlength="100" required>
+    <label for="description">Описание (необязательно)</label>
+    <textarea id="description" rows="3" maxlength="2000"></textarea>
+    <label class="check"><input id="defaults" type="checkbox" checked> Создать колонки «К выполнению», «В работе», «Готово»</label>
+    <button class="btn" type="submit">Создать</button>
+  </form>
+</main>
+<script src="js/config.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/api.js"></script>
+<script src="js/ui.js"></script>
+<script>
+(async () => {
+  if (!requireAuth()) return;
+  renderNav('board-new.html');
+  document.getElementById('f').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById('msg');
+    try {
+      const board = await api('POST', '/boards', {
+        title: document.getElementById('title').value.trim(),
+        description: document.getElementById('description').value.trim(),
+      });
+      if (document.getElementById('defaults').checked) {
+        for (const t of ['К выполнению', 'В работе', 'Готово']) {
+          await api('POST', '/boards/' + board.id + '/columns', { title: t });
+        }
+      }
+      location.href = 'board.html?id=' + board.id;
+    } catch (err) { showMessage(msg, err.message); }
+  });
+})();
+</script>
+</body>
+</html>

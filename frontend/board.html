@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Доска</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header id="nav" class="nav"></header>
+<main class="wide">
+  <div id="head"></div>
+  <div id="msg"></div>
+  <div id="board" class="board"></div>
+</main>
+<script src="js/config.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/api.js"></script>
+<script src="js/ui.js"></script>
+<script>
+(async () => {
+  if (!requireAuth()) return;
+  renderNav('');
+  const boardId = params().get('id');
+  if (!boardId) { location.href = 'my-boards.html'; return; }
+
+  const msg = document.getElementById('msg');
+  const head = document.getElementById('head');
+  const root = document.getElementById('board');
+  let board = null;
+  const canWrite = () => board.role === 'owner' || board.role === 'write';
+
+  async function load() {
+    try {
+      board = await api('GET', '/boards/' + boardId);
+      clearMessage(msg);
+      render();
+    } catch (e) { showMessage(msg, e.message); }
+  }
+
+  // Выполнить действие и перерисовать доску
+  async function act(fn) {
+    try { await fn(); await load(); }
+    catch (e) { showMessage(msg, e.message); }
+  }
+
+  function render() {
+    document.title = board.title;
+    head.replaceChildren(
+      h('div', { class: 'page-head' },
+        h('div', {}, h('h1', {}, board.title), board.description ? h('p', { class: 'muted' }, board.description) : ''),
+        board.role === 'owner' ? h('a', { class: 'btn secondary', href: 'access.html?id=' + board.id }, 'Управление доступом') : ''),
+      h('div', { class: 'meta' },
+        board.role === 'owner' ? '' : h('span', { class: 'chip' }, h('span', { class: 'avatar sm' }, board.owner_login[0].toUpperCase()), 'Владелец доски: ' + board.owner_login),
+        h('span', { class: 'badge ' + board.role }, 'Ваше право: ' + ROLE_NAMES[board.role].toLowerCase())),
+      canWrite() ? '' : h('p', { class: 'notice' }, 'Доска открыта только для просмотра.'));
+    root.replaceChildren(...board.columns.map(renderColumn), canWrite() ? addColumnForm() : '');
+  }
+
+  // Позиция, на которую нужно вставить перетаскиваемую карточку
+  function dropIndex(container, y) {
+    const cards = [...container.querySelectorAll('.card:not(.dragging)')];
+    for (let i = 0; i < cards.length; i++) {
+      const r = cards[i].getBoundingClientRect();
+      if (y < r.top + r.height / 2) return i;
+    }
+    return cards.length;
+  }
+
+  function renderColumn(col) {
+    const cardsBox = h('div', { class: 'cards' }, col.cards.map(renderCard));
+    if (canWrite()) {
+      cardsBox.addEventListener('dragover', (e) => { e.preventDefault(); cardsBox.classList.add('over'); });
+      cardsBox.addEventListener('dragleave', () => cardsBox.classList.remove('over'));
+      cardsBox.addEventListener('drop', (e) => {
+        e.preventDefault();
+        cardsBox.classList.remove('over');
+        const cardId = e.dataTransfer.getData('text/plain');
+        if (!cardId) return;
+        const position = dropIndex(cardsBox, e.clientY);
+        act(() => api('PATCH', '/cards/' + cardId + '/move', { column_id: col.id, position }));
+      });
+    }
+    const head = h('div', { class: 'col-head' },
+      h('h3', {}, col.title, h('span', { class: 'count' }, String(col.cards.length))),
+      canWrite() ? h('span', {},
+        h('button', { class: 'icon', title: 'Переименовать колонку', onclick: () => renameColumn(col) }, '✎'),
+        h('button', { class: 'icon', title: 'Удалить колонку', onclick: () => deleteColumn(col) }, '✕')) : '');
+    return h('section', { class: 'column' }, head, cardsBox, canWrite() ? addCardForm(col) : '');
+  }
+
+  function renderCard(card) {
+    const el = h('div', { class: 'card', draggable: canWrite(), onclick: () => openModal(card) },
+      h('div', { class: 'card-title' }, card.title),
+      card.description ? h('div', { class: 'card-desc' }, card.description.slice(0, 120)) : '');
+    if (canWrite()) {
+      el.addEventListener('dragstart', (e) => {
+        e.dataTransfer.setData('text/plain', String(card.id));
+        e.dataTransfer.effectAllowed = 'move';
+        el.classList.add('dragging');
+      });
+      el.addEventListener('dragend', () => el.classList.remove('dragging'));
+    }
+    return el;
+  }
+
+  function addCardForm(col) {
+    const input = h('input', { placeholder: '+ Новая карточка (Enter)', maxlength: '200' });
+    return h('form', {
+      class: 'add',
+      onsubmit: (e) => {
+        e.preventDefault();
+        const title = input.value.trim();
+        if (title) act(() => api('POST', '/columns/' + col.id + '/cards', { title }));
+      },
+    }, input);
+  }
+
+  function addColumnForm() {
+    const input = h('input', { placeholder: '+ Новая колонка (Enter)', maxlength: '100' });
+    return h('form', {
+      class: 'column add-column add',
+      onsubmit: (e) => {
+        e.preventDefault();
+        const title = input.value.trim();
+        if (title) act(() => api('POST', '/boards/' + board.id + '/columns', { title }));
+      },
+    }, input);
+  }
+
+  function renameColumn(col) {
+    const title = prompt('Новое название колонки', col.title);
+    if (title && title.trim()) act(() => api('PUT', '/columns/' + col.id, { title: title.trim() }));
+  }
+
+  function deleteColumn(col) {
+    if (confirm('Удалить колонку «' + col.title + '» вместе со всеми карточками?')) {
+      act(() => api('DELETE', '/columns/' + col.id));
+    }
+  }
+
+  // Окно просмотра и редактирования карточки
+  function openModal(card) {
+    const w = canWrite();
+    const title = h('input', { value: card.title, maxlength: '200', disabled: !w });
+    const desc = h('textarea', { rows: '6', maxlength: '5000', disabled: !w }, card.description);
+    const sel = h('select', {}, board.columns.map((c) =>
+      h('option', { value: c.id, selected: c.id === card.column_id }, c.title)));
+    let overlay;
+    const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    const save = () => {
+      close();
+      act(async () => {
+        await api('PUT', '/cards/' + card.id, { title: title.value.trim() || card.title, description: desc.value });
+        if (Number(sel.value) !== card.column_id) {
+          await api('PATCH', '/cards/' + card.id + '/move', { column_id: Number(sel.value), position: 100000 });
+        }
+      });
+    };
+    const del = () => {
+      if (!confirm('Удалить карточку «' + card.title + '»?')) return;
+      close();
+      act(() => api('DELETE', '/cards/' + card.id));
+    };
+    overlay = h('div', { class: 'overlay', onclick: (e) => { if (e.target === overlay) close(); } },
+      h('div', { class: 'modal' },
+        h('h2', {}, w ? 'Карточка' : 'Карточка (только просмотр)'),
+        h('label', {}, 'Название'), title,
+        h('label', {}, 'Описание'), desc,
+        w ? [h('label', {}, 'Колонка'), sel] : '',
+        h('div', { class: 'row' },
+          w ? h('button', { class: 'btn', onclick: save }, 'Сохранить') : '',
+          w ? h('button', { class: 'btn danger', onclick: del }, 'Удалить') : '',
+          h('button', { class: 'btn secondary', onclick: close }, 'Закрыть'))));
+    document.body.append(overlay);
+    document.addEventListener('keydown', onKey);
+  }
+
+  load();
+})();
+</script>
+</body>
+</html>

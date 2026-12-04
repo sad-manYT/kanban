@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Вход</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="auth">
+  <aside class="auth-side">
+    <div class="brand"><span class="brand-mark"><i></i><i></i><i></i></span>Канбан</div>
+    <div class="mini" aria-hidden="true">
+      <div class="lane" style="--c:#0e7c86"><i></i><i class="tall dim"></i><i class="dim"></i></div>
+      <div class="lane" style="--c:#e0a100"><i class="lift"></i><i class="dim"></i></div>
+      <div class="lane" style="--c:#7b5cd6"><i class="dim"></i></div>
+    </div>
+    <div>
+      <h2>Доски для общей работы</h2>
+      <p>Создавайте доски, перемещайте карточки и решайте, кто что может видеть и менять.</p>
+    </div>
+  </aside>
+  <main class="auth-main">
+    <div class="auth-form">
+      <h1>Вход</h1>
+      <div id="msg"></div>
+      <form id="f">
+        <label for="login">Логин</label>
+        <input id="login" autocomplete="username" required>
+        <label for="password">Пароль</label>
+        <input id="password" type="password" autocomplete="current-password" required>
+        <button class="btn" type="submit">Войти</button>
+      </form>
+      <p class="alt">Нет аккаунта? <a href="register.html">Зарегистрируйтесь</a></p>
+    </div>
+  </main>
+</div>
+<script src="js/config.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/api.js"></script>
+<script src="js/ui.js"></script>
+<script>
+document.getElementById('f').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = document.getElementById('msg');
+  const login = document.getElementById('login').value.trim();
+  try {
+    const data = await api('POST', '/login', { login, password: document.getElementById('password').value });
+    saveSession(data.access_token, login);
+    location.href = 'my-boards.html';
+  } catch (err) {
+    showMessage(msg, err.message);
+  }
+});
+</script>
+</body>
+</html>
