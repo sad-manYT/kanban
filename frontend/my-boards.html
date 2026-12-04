@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Мои доски</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header id="nav" class="nav"></header>
+<main>
+  <div class="page-head">
+    <div><h1>Мои доски</h1><p class="muted">Доски, владельцем которых вы являетесь.</p></div>
+    <a class="btn" href="board-new.html">Создать доску</a>
+  </div>
+  <div id="msg"></div>
+  <div id="list" class="grid"></div>
+</main>
+<script src="js/config.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/api.js"></script>
+<script src="js/ui.js"></script>
+<script>
+(async () => {
+  if (!requireAuth()) return;
+  renderNav('my-boards.html');
+  const list = document.getElementById('list');
+  const msg = document.getElementById('msg');
+
+  async function load() {
+    try {
+      const data = await api('GET', '/boards');
+      list.replaceChildren();
+      if (!data.owned.length) {
+        list.append(h('div', { class: 'empty' },
+          h('h3', {}, 'Пока нет ни одной доски'),
+          h('p', {}, 'Создайте доску и добавьте колонки, чтобы начать работу.'),
+          h('a', { class: 'btn', href: 'board-new.html' }, 'Создать доску')));
+      }
+      for (const b of data.owned) {
+        list.append(h('div', { class: 'tile tone-' + (b.id % 5) },
+          h('h3', {}, h('a', { href: 'board.html?id=' + b.id }, b.title)),
+          h('p', { class: 'desc' }, b.description || 'Без описания'),
+          h('div', { class: 'tile-foot' },
+            h('a', { class: 'btn small', href: 'board.html?id=' + b.id }, 'Открыть'),
+            h('div', { class: 'row' },
+              h('a', { class: 'btn secondary small', href: 'access.html?id=' + b.id }, 'Доступ'),
+              h('button', { class: 'btn danger small', onclick: () => remove(b) }, 'Удалить')))));
+      }
+    } catch (e) { showMessage(msg, e.message); }
+  }
+
+  async function remove(b) {
+    if (!confirm('Удалить доску «' + b.title + '» со всеми колонками и карточками?')) return;
+    try { await api('DELETE', '/boards/' + b.id); load(); }
+    catch (e) { showMessage(msg, e.message); }
+  }
+  load();
+})();
+</script>
+</body>
+</html>

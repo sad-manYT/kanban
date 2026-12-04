@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Журнал действий</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header id="nav" class="nav"></header>
+<main>
+  <div class="page-head">
+    <div><h1>Журнал действий</h1>
+      <p class="muted">Действия пользователей на ваших досках и ваши собственные действия (последние 200 записей).</p></div>
+  </div>
+  <div id="msg"></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Время</th><th>Пользователь</th><th>Действие</th><th>Доска №</th><th>Подробности</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <p id="empty" class="muted" hidden>Записей пока нет.</p>
+</main>
+<script src="js/config.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/api.js"></script>
+<script src="js/ui.js"></script>
+<script>
+(async () => {
+  if (!requireAuth()) return;
+  renderNav('audit.html');
+  try {
+    const items = await api('GET', '/audit');
+    document.getElementById('empty').hidden = items.length > 0;
+    document.getElementById('rows').replaceChildren(...items.map((r) => h('tr', {},
+      h('td', {}, new Date(r.created_at).toLocaleString('ru-RU')),
+      h('td', {}, r.login || '(удалён)'),
+      h('td', {}, h('span', { class: 'tag ' + actionKind(r.action) }, ACTION_NAMES[r.action] || r.action)),
+      h('td', {}, r.board_id == null ? '' : String(r.board_id)),
+      h('td', {}, r.details))));
+  } catch (e) { showMessage(document.getElementById('msg'), e.message); }
+})();
+</script>
+</body>
+</html>

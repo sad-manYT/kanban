@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Регистрация</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="auth">
+  <aside class="auth-side">
+    <div class="brand"><span class="brand-mark"><i></i><i></i><i></i></span>Канбан</div>
+    <div class="mini" aria-hidden="true">
+      <div class="lane" style="--c:#0e7c86"><i></i><i class="tall dim"></i><i class="dim"></i></div>
+      <div class="lane" style="--c:#e0a100"><i class="lift"></i><i class="dim"></i></div>
+      <div class="lane" style="--c:#7b5cd6"><i class="dim"></i></div>
+    </div>
+    <div>
+      <h2>Доски для общей работы</h2>
+      <p>Создавайте доски, перемещайте карточки и решайте, кто что может видеть и менять.</p>
+    </div>
+  </aside>
+  <main class="auth-main">
+    <div class="auth-form">
+      <h1>Регистрация</h1>
+      <div id="msg"></div>
+      <form id="f">
+        <label for="login">Логин</label>
+        <input id="login" autocomplete="username" required>
+        <div class="muted">Латинские буквы, цифры и _, от 3 до 50 символов</div>
+        <label for="password">Пароль</label>
+        <input id="password" type="password" autocomplete="new-password" required>
+        <div class="muted">От 8 до 72 символов</div>
+        <label for="password2">Повторите пароль</label>
+        <input id="password2" type="password" autocomplete="new-password" required>
+        <button class="btn" type="submit">Создать аккаунт</button>
+      </form>
+      <p class="alt">Уже есть аккаунт? <a href="login.html">Войдите</a></p>
+    </div>
+  </main>
+</div>
+<script src="js/config.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/api.js"></script>
+<script src="js/ui.js"></script>
+<script>
+document.getElementById('f').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = document.getElementById('msg');
+  const login = document.getElementById('login').value.trim();
+  const password = document.getElementById('password').value;
+  if (!/^[A-Za-z0-9_]{3,50}$/.test(login)) return showMessage(msg, 'Логин: 3–50 символов, только латинские буквы, цифры и _');
+  if (password.length < 8 || new TextEncoder().encode(password).length > 72) return showMessage(msg, 'Пароль должен содержать от 8 символов (не более 72 байт)');
+  if (password !== document.getElementById('password2').value) return showMessage(msg, 'Пароли не совпадают');
+  try {
+    await api('POST', '/register', { login, password });
+    const data = await api('POST', '/login', { login, password });
+    saveSession(data.access_token, login);
+    location.href = 'my-boards.html';
+  } catch (err) {
+    showMessage(msg, err.message);
+  }
+});
+</script>
+</body>
+</html>

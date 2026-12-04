@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Управление доступом</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header id="nav" class="nav"></header>
+<main>
+  <div class="page-head">
+    <div><h1 id="title">Управление доступом</h1>
+      <p class="muted">Вы решаете, кто и что может делать с доской. Чтение – только просмотр, редактирование – изменение колонок и карточек.</p></div>
+    <a id="back" class="btn secondary" href="my-boards.html">Вернуться к доске</a>
+  </div>
+  <div id="msg"></div>
+  <div id="content" hidden>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Пользователь</th><th>Право</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <p id="empty" class="muted" hidden>Доступ пока никому не выдан. Укажите логин ниже.</p>
+    <form id="f" class="inline">
+      <div><label for="login">Логин пользователя</label><input id="login" required></div>
+      <div><label for="level">Право</label>
+        <select id="level"><option value="read">Чтение</option><option value="write">Редактирование</option></select></div>
+      <button class="btn" type="submit">Выдать доступ</button>
+    </form>
+  </div>
+</main>
+<script src="js/config.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/api.js"></script>
+<script src="js/ui.js"></script>
+<script>
+(async () => {
+  if (!requireAuth()) return;
+  renderNav('my-boards.html');
+  const id = params().get('id');
+  if (!id) { location.href = 'my-boards.html'; return; }
+  document.getElementById('back').href = 'board.html?id=' + id;
+  const msg = document.getElementById('msg');
+  const content = document.getElementById('content');
+  const rows = document.getElementById('rows');
+
+  async function load() {
+    try {
+      const board = await api('GET', '/boards/' + id);
+      document.getElementById('title').textContent = 'Доступ к доске «' + board.title + '»';
+      if (board.role !== 'owner') {
+        showMessage(msg, 'Управлять доступом может только владелец доски.');
+        content.hidden = true;
+        return;
+      }
+      const perms = await api('GET', '/boards/' + id + '/permissions');
+      content.hidden = false;
+      document.getElementById('empty').hidden = perms.length > 0;
+      rows.replaceChildren(...perms.map((p) => h('tr', {},
+        h('td', {}, p.login),
+        h('td', {}, h('select', { onchange: (e) => grant(p.login, e.target.value) },
+          h('option', { value: 'read', selected: p.access_level === 'read' }, 'Чтение'),
+          h('option', { value: 'write', selected: p.access_level === 'write' }, 'Редактирование'))),
+        h('td', {}, h('button', { class: 'btn danger small', onclick: () => revoke(p) }, 'Отозвать')))));
+    } catch (e) { showMessage(msg, e.message); }
+  }
+
+  async function grant(login, level) {
+    try {
+      await api('POST', '/boards/' + id + '/permissions', { login, access_level: level });
+      showMessage(msg, 'Право для пользователя ' + login + ' сохранено', 'ok');
+      await load();
+    } catch (e) { showMessage(msg, e.message); load(); }
+  }
+
+  async function revoke(p) {
+    if (!confirm('Отозвать доступ у пользователя ' + p.login + '?')) return;
+    try {
+      await api('DELETE', '/boards/' + id + '/permissions/' + p.user_id);
+      showMessage(msg, 'Доступ отозван', 'ok');
+      await load();
+    } catch (e) { showMessage(msg, e.message); }
+  }
+
+  document.getElementById('f').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const login = document.getElementById('login').value.trim();
+    await grant(login, document.getElementById('level').value);
+    document.getElementById('login').value = '';
+  });
+  load();
+})();
+</script>
+</body>
+</html>
